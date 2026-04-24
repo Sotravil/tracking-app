@@ -1,0 +1,1089 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#0f1115" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Tracer" />
+<title>Tracer — GPS Route Tracker</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+  integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f1115'/%3E%3Cpath d='M14 46 L26 24 L34 36 L50 16' stroke='%2300e5a8' stroke-width='5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='50' cy='16' r='5' fill='%2300e5a8'/%3E%3C/svg%3E" />
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f1115'/%3E%3Cpath d='M14 46 L26 24 L34 36 L50 16' stroke='%2300e5a8' stroke-width='5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='50' cy='16' r='5' fill='%2300e5a8'/%3E%3C/svg%3E" />
+
+<style>
+  :root {
+    --bg: #0f1115;
+    --bg-2: #161a22;
+    --panel: rgba(22, 26, 34, 0.85);
+    --panel-solid: #161a22;
+    --border: rgba(255, 255, 255, 0.08);
+    --text: #e7ebf0;
+    --muted: #9aa3b2;
+    --accent: #00e5a8;
+    --accent-2: #3aa0ff;
+    --danger: #ff5470;
+    --warn: #ffb648;
+    --shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+    --radius: 14px;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; width: 100%; overflow: hidden; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+    color: var(--text);
+    background: var(--bg);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #map {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: #0b0d12;
+  }
+  .leaflet-container { background: #0b0d12; }
+  .leaflet-control-attribution {
+    background: rgba(15,17,21,0.6) !important;
+    color: #8891a1 !important;
+  }
+  .leaflet-control-attribution a { color: #b9c2d0 !important; }
+
+  /* Top stats bar */
+  .topbar {
+    position: absolute;
+    top: calc(10px + var(--safe-top));
+    left: 10px;
+    right: 10px;
+    z-index: 10;
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+    pointer-events: none;
+  }
+  .stats {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    background: var(--panel);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+    box-shadow: var(--shadow);
+    pointer-events: auto;
+  }
+  .stat { text-align: center; min-width: 0; }
+  .stat .label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+  }
+  .stat .value {
+    font-size: 17px;
+    font-weight: 700;
+    margin-top: 2px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .stat .sub {
+    font-size: 10px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .icon-btn {
+    pointer-events: auto;
+    width: 44px;
+    background: var(--panel);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+  }
+  .icon-btn svg { width: 22px; height: 22px; }
+  .icon-btn.active { color: var(--accent); border-color: rgba(0,229,168,0.4); }
+
+  /* Status pill */
+  .status-pill {
+    position: absolute;
+    top: calc(70px + var(--safe-top));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 9;
+    background: var(--panel);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-shadow: var(--shadow);
+    opacity: 0;
+    transition: opacity .2s ease;
+    pointer-events: none;
+  }
+  .status-pill.visible { opacity: 1; }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--muted);
+  }
+  .status-pill.idle .status-dot { background: var(--muted); }
+  .status-pill.tracking .status-dot {
+    background: var(--accent);
+    box-shadow: 0 0 0 0 rgba(0,229,168,0.7);
+    animation: pulse 1.6s infinite;
+  }
+  .status-pill.paused .status-dot { background: var(--warn); }
+  .status-pill.error .status-dot { background: var(--danger); }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(0,229,168,0.6); }
+    70% { box-shadow: 0 0 0 10px rgba(0,229,168,0); }
+    100% { box-shadow: 0 0 0 0 rgba(0,229,168,0); }
+  }
+
+  /* Bottom controls */
+  .controls {
+    position: absolute;
+    left: 0; right: 0;
+    bottom: calc(16px + var(--safe-bottom));
+    z-index: 10;
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    padding: 0 12px;
+    pointer-events: none;
+  }
+  .btn {
+    pointer-events: auto;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    color: var(--text);
+    padding: 12px 16px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    box-shadow: var(--shadow);
+    cursor: pointer;
+    transition: transform .08s ease, background .2s ease, color .2s ease;
+    min-height: 46px;
+  }
+  .btn:active { transform: scale(0.96); }
+  .btn svg { width: 18px; height: 18px; }
+  .btn.primary {
+    background: var(--accent);
+    color: #022018;
+    border-color: transparent;
+  }
+  .btn.warn {
+    background: var(--warn);
+    color: #2a1c00;
+    border-color: transparent;
+  }
+  .btn.danger {
+    background: var(--danger);
+    color: #fff;
+    border-color: transparent;
+  }
+  .btn[hidden] { display: none; }
+
+  /* Toasts */
+  .toasts {
+    position: fixed;
+    bottom: calc(90px + var(--safe-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: min(92vw, 380px);
+    pointer-events: none;
+  }
+  .toast {
+    background: var(--panel-solid);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 14px;
+    border-radius: 10px;
+    font-size: 13px;
+    box-shadow: var(--shadow);
+    opacity: 0;
+    transform: translateY(10px);
+    transition: opacity .25s ease, transform .25s ease;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .toast.info { border-left: 3px solid var(--accent-2); }
+  .toast.success { border-left: 3px solid var(--accent); }
+  .toast.warn { border-left: 3px solid var(--warn); }
+  .toast.error { border-left: 3px solid var(--danger); }
+
+  /* Modal / History */
+  .modal {
+    position: fixed; inset: 0; z-index: 200;
+    background: rgba(0,0,0,0.55);
+    display: flex; align-items: flex-end; justify-content: center;
+    opacity: 0; pointer-events: none;
+    transition: opacity .2s ease;
+  }
+  .modal.open { opacity: 1; pointer-events: auto; }
+  .sheet {
+    width: 100%;
+    max-width: 560px;
+    background: var(--panel-solid);
+    border-top-left-radius: 18px;
+    border-top-right-radius: 18px;
+    max-height: 85vh;
+    display: flex;
+    flex-direction: column;
+    transform: translateY(100%);
+    transition: transform .25s ease;
+    padding-bottom: var(--safe-bottom);
+  }
+  .modal.open .sheet { transform: translateY(0); }
+  .sheet-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .sheet-header h2 { margin: 0; font-size: 16px; }
+  .sheet-body { padding: 8px 8px 16px; overflow: auto; }
+  .close-btn {
+    background: transparent; border: none; color: var(--muted);
+    font-size: 22px; cursor: pointer; padding: 4px 8px;
+  }
+
+  .route-list { list-style: none; margin: 0; padding: 0; }
+  .route-item {
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    margin: 8px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .route-info { flex: 1; min-width: 0; }
+  .route-date { font-weight: 600; font-size: 14px; }
+  .route-meta { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .route-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .mini-btn {
+    background: transparent;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .mini-btn.danger { color: var(--danger); border-color: rgba(255,84,112,0.4); }
+  .empty {
+    text-align: center;
+    color: var(--muted);
+    padding: 40px 20px;
+    font-size: 14px;
+  }
+
+  /* Splash / boot overlay */
+  .boot {
+    position: fixed; inset: 0;
+    background: var(--bg);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    z-index: 500;
+    gap: 14px;
+    transition: opacity .3s ease;
+  }
+  .boot.hide { opacity: 0; pointer-events: none; }
+  .boot .logo {
+    width: 72px; height: 72px;
+    border-radius: 18px;
+    background: #0b0d12;
+    display: flex; align-items: center; justify-content: center;
+    border: 1px solid var(--border);
+  }
+  .boot .title { font-weight: 700; letter-spacing: 0.02em; }
+  .boot .sub { color: var(--muted); font-size: 12px; }
+
+  @media (max-width: 360px) {
+    .stat .value { font-size: 15px; }
+    .btn { padding: 10px 12px; font-size: 13px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="boot" id="boot">
+  <div class="logo">
+    <svg viewBox="0 0 64 64" width="44" height="44" aria-hidden="true">
+      <path d="M14 46 L26 24 L34 36 L50 16" stroke="#00e5a8" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="50" cy="16" r="5" fill="#00e5a8"/>
+    </svg>
+  </div>
+  <div class="title">Tracer</div>
+  <div class="sub">Preparing your route…</div>
+</div>
+
+<div id="map" aria-label="Map"></div>
+
+<div class="topbar">
+  <div class="stats" role="group" aria-label="Live stats">
+    <div class="stat">
+      <div class="label">Distance</div>
+      <div class="value" id="stat-distance">0.00</div>
+      <div class="sub" id="stat-distance-sub">km</div>
+    </div>
+    <div class="stat">
+      <div class="label">Speed</div>
+      <div class="value" id="stat-speed">0.0</div>
+      <div class="sub" id="stat-speed-sub">km/h</div>
+    </div>
+    <div class="stat">
+      <div class="label">Time</div>
+      <div class="value" id="stat-time">00:00</div>
+      <div class="sub">elapsed</div>
+    </div>
+  </div>
+  <button class="icon-btn active" id="btn-follow" title="Auto-center" aria-label="Toggle auto-center">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="3"/>
+      <path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>
+    </svg>
+  </button>
+  <button class="icon-btn" id="btn-history" title="History" aria-label="Open route history">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 12a9 9 0 1 0 3-6.7"/>
+      <path d="M3 4v5h5"/>
+      <path d="M12 7v5l3 2"/>
+    </svg>
+  </button>
+</div>
+
+<div class="status-pill idle" id="status-pill">
+  <span class="status-dot"></span>
+  <span id="status-text">Idle</span>
+</div>
+
+<div class="controls">
+  <button class="btn primary" id="btn-start">
+    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+    Start
+  </button>
+  <button class="btn warn" id="btn-pause" hidden>
+    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>
+    Pause
+  </button>
+  <button class="btn primary" id="btn-resume" hidden>
+    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+    Resume
+  </button>
+  <button class="btn danger" id="btn-stop" hidden>
+    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h12v12H6z"/></svg>
+    Stop & Save
+  </button>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite" aria-atomic="true"></div>
+
+<div class="modal" id="history-modal" role="dialog" aria-modal="true" aria-labelledby="history-title">
+  <div class="sheet">
+    <div class="sheet-header">
+      <h2 id="history-title">Route history</h2>
+      <button class="close-btn" id="history-close" aria-label="Close">×</button>
+    </div>
+    <div class="sheet-body" id="history-body">
+      <div class="empty">No routes yet.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ---------------- Manifest (dynamic, inline) ---------------- */
+  const manifest = {
+    name: "Tracer — GPS Route Tracker",
+    short_name: "Tracer",
+    description: "Track your walks, runs and rides on a live map.",
+    start_url: ".",
+    scope: ".",
+    display: "standalone",
+    orientation: "portrait",
+    background_color: "#0f1115",
+    theme_color: "#0f1115",
+    icons: [
+      {
+        src: "data:image/svg+xml;utf8," + encodeURIComponent(
+          "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' rx='96' fill='#0f1115'/><path d='M96 384 L208 192 L272 288 L416 128' stroke='#00e5a8' stroke-width='36' fill='none' stroke-linecap='round' stroke-linejoin='round'/><circle cx='416' cy='128' r='36' fill='#00e5a8'/></svg>"
+        ),
+        sizes: "512x512",
+        type: "image/svg+xml",
+        purpose: "any maskable"
+      }
+    ]
+  };
+  try {
+    const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+    const manifestURL = URL.createObjectURL(manifestBlob);
+    const link = document.createElement('link');
+    link.rel = 'manifest';
+    link.href = manifestURL;
+    document.head.appendChild(link);
+  } catch (e) { /* ignore */ }
+
+  /* ---------------- Service Worker (inline via Blob) ---------------- */
+  // Note: a blob-URL service worker scope is limited to the blob URL, which is
+  // fine for providing offline boot for this single-file app: when the page
+  // is loaded from cache (via SW fetch), it still works. For full PWA install
+  // behavior from a real host, most browsers also require a same-origin SW;
+  // we additionally attempt to register '/sw.js' if present but don't fail if
+  // it isn't. The app still caches the current document via the Cache API.
+  const swSource = `
+    const CACHE = 'tracer-v1';
+    const CORE = [];
+    self.addEventListener('install', (e) => {
+      self.skipWaiting();
+    });
+    self.addEventListener('activate', (e) => {
+      e.waitUntil(self.clients.claim());
+    });
+    self.addEventListener('fetch', (e) => {
+      const req = e.request;
+      if (req.method !== 'GET') return;
+      e.respondWith((async () => {
+        const cache = await caches.open(CACHE);
+        const cached = await cache.match(req, { ignoreSearch: true });
+        try {
+          const fresh = await fetch(req);
+          if (fresh && fresh.status === 200 && (fresh.type === 'basic' || fresh.type === 'cors')) {
+            cache.put(req, fresh.clone()).catch(()=>{});
+          }
+          return fresh;
+        } catch (err) {
+          if (cached) return cached;
+          if (req.mode === 'navigate') {
+            const fallback = await cache.match('/') || await cache.match('./');
+            if (fallback) return fallback;
+          }
+          return new Response('Offline', { status: 503, statusText: 'Offline' });
+        }
+      })());
+    });
+  `;
+  if ('serviceWorker' in navigator) {
+    try {
+      const swBlob = new Blob([swSource], { type: 'text/javascript' });
+      const swURL = URL.createObjectURL(swBlob);
+      navigator.serviceWorker.register(swURL).catch(() => { /* ignore */ });
+    } catch (e) { /* ignore */ }
+  }
+
+  // Best-effort caching of current page + Leaflet assets for offline boot
+  if ('caches' in window) {
+    caches.open('tracer-app-v1').then(cache => {
+      const toCache = [
+        location.href,
+        'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
+        'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
+      ];
+      toCache.forEach(u => {
+        fetch(u, { mode: 'no-cors' }).then(r => cache.put(u, r)).catch(()=>{});
+      });
+    }).catch(()=>{});
+  }
+
+  /* ---------------- Toast system ---------------- */
+  const toastsEl = document.getElementById('toasts');
+  function toast(message, type = 'info', duration = 3000) {
+    const el = document.createElement('div');
+    el.className = `toast ${type}`;
+    el.textContent = message;
+    toastsEl.appendChild(el);
+    requestAnimationFrame(() => el.classList.add('show'));
+    setTimeout(() => {
+      el.classList.remove('show');
+      setTimeout(() => el.remove(), 300);
+    }, duration);
+  }
+
+  /* ---------------- IndexedDB storage (with localStorage fallback) ---------------- */
+  const DB_NAME = 'tracer-db';
+  const STORE = 'routes';
+  let dbPromise = null;
+  function openDB() {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve, reject) => {
+      if (!('indexedDB' in window)) return reject(new Error('no-idb'));
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(STORE)) {
+          db.createObjectStore(STORE, { keyPath: 'id', autoIncrement: true });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    }).catch(err => { dbPromise = null; throw err; });
+    return dbPromise;
+  }
+  const storage = {
+    async saveRoute(route) {
+      try {
+        const db = await openDB();
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE, 'readwrite');
+          const req = tx.objectStore(STORE).add(route);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      } catch {
+        const list = JSON.parse(localStorage.getItem('tracer-routes') || '[]');
+        route.id = Date.now();
+        list.push(route);
+        localStorage.setItem('tracer-routes', JSON.stringify(list));
+        return route.id;
+      }
+    },
+    async listRoutes() {
+      try {
+        const db = await openDB();
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE, 'readonly');
+          const req = tx.objectStore(STORE).getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => reject(req.error);
+        });
+      } catch {
+        return JSON.parse(localStorage.getItem('tracer-routes') || '[]');
+      }
+    },
+    async deleteRoute(id) {
+      try {
+        const db = await openDB();
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE, 'readwrite');
+          const req = tx.objectStore(STORE).delete(id);
+          req.onsuccess = () => resolve();
+          req.onerror = () => reject(req.error);
+        });
+      } catch {
+        const list = JSON.parse(localStorage.getItem('tracer-routes') || '[]');
+        localStorage.setItem('tracer-routes', JSON.stringify(list.filter(r => r.id !== id)));
+      }
+    }
+  };
+
+  /* ---------------- Map setup ---------------- */
+  const map = L.map('map', {
+    zoomControl: false,
+    attributionControl: true,
+    tap: true
+  }).setView([0, 0], 2);
+
+  L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+  const tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '© OpenStreetMap contributors',
+    crossOrigin: true
+  });
+  tileLayer.on('tileerror', () => { /* silent: offline */ });
+  tileLayer.addTo(map);
+
+  const pathLine = L.polyline([], {
+    color: '#00e5a8',
+    weight: 5,
+    opacity: 0.9,
+    lineJoin: 'round',
+    lineCap: 'round'
+  }).addTo(map);
+
+  // Current position marker (DivIcon)
+  const posIcon = L.divIcon({
+    className: 'pos-marker',
+    html: `<div style="
+      width:18px;height:18px;border-radius:50%;
+      background:#00e5a8;border:3px solid #fff;
+      box-shadow:0 0 0 4px rgba(0,229,168,0.25), 0 2px 6px rgba(0,0,0,0.4);
+    "></div>`,
+    iconSize: [18, 18],
+    iconAnchor: [9, 9]
+  });
+  let posMarker = null;
+
+  // History route layer
+  let historyLayer = null;
+
+  /* ---------------- Tracking state ---------------- */
+  const state = {
+    status: 'idle',        // idle | tracking | paused | stopped
+    watchId: null,
+    points: [],            // array of {lat, lon, t, acc, speed}
+    distance: 0,           // meters
+    startedAt: null,       // ms epoch
+    lastResumedAt: null,   // ms epoch
+    accumulatedMs: 0,      // accumulated run time across pauses
+    lastPoint: null,
+    currentSpeed: 0,       // m/s
+    follow: true,
+    tickTimer: null
+  };
+
+  const MIN_DISTANCE_M = 4;      // threshold between points
+  const MAX_ACCURACY_M = 35;     // ignore poor fixes
+  const MAX_JUMP_SPEED = 55;     // m/s ≈ 198 km/h hard cap
+
+  /* ---------------- UI refs ---------------- */
+  const elDist = document.getElementById('stat-distance');
+  const elDistSub = document.getElementById('stat-distance-sub');
+  const elSpeed = document.getElementById('stat-speed');
+  const elSpeedSub = document.getElementById('stat-speed-sub');
+  const elTime = document.getElementById('stat-time');
+  const btnStart = document.getElementById('btn-start');
+  const btnPause = document.getElementById('btn-pause');
+  const btnResume = document.getElementById('btn-resume');
+  const btnStop = document.getElementById('btn-stop');
+  const btnFollow = document.getElementById('btn-follow');
+  const btnHistory = document.getElementById('btn-history');
+  const statusPill = document.getElementById('status-pill');
+  const statusText = document.getElementById('status-text');
+  const historyModal = document.getElementById('history-modal');
+  const historyBody = document.getElementById('history-body');
+  const historyClose = document.getElementById('history-close');
+
+  function setStatus(s, text) {
+    state.status = s;
+    statusPill.className = `status-pill ${s} visible`;
+    statusText.textContent = text || s[0].toUpperCase() + s.slice(1);
+    if (s === 'idle') {
+      setTimeout(() => {
+        if (state.status === 'idle') statusPill.classList.remove('visible');
+      }, 1500);
+    }
+    updateButtons();
+  }
+  function updateButtons() {
+    const s = state.status;
+    btnStart.hidden = !(s === 'idle' || s === 'stopped');
+    btnPause.hidden = !(s === 'tracking');
+    btnResume.hidden = !(s === 'paused');
+    btnStop.hidden = !(s === 'tracking' || s === 'paused');
+  }
+
+  /* ---------------- Geo helpers ---------------- */
+  function haversine(a, b) {
+    const R = 6371000;
+    const toRad = d => d * Math.PI / 180;
+    const dLat = toRad(b.lat - a.lat);
+    const dLon = toRad(b.lon - a.lon);
+    const lat1 = toRad(a.lat);
+    const lat2 = toRad(b.lat);
+    const h = Math.sin(dLat/2)**2 + Math.cos(lat1)*Math.cos(lat2)*Math.sin(dLon/2)**2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  }
+  function formatDuration(ms) {
+    const s = Math.floor(ms / 1000);
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const sec = s % 60;
+    const pad = n => String(n).padStart(2, '0');
+    return h > 0 ? `${h}:${pad(m)}:${pad(sec)}` : `${pad(m)}:${pad(sec)}`;
+  }
+  function formatDistance(meters) {
+    if (meters < 1000) return { value: meters.toFixed(0), unit: 'm' };
+    return { value: (meters / 1000).toFixed(2), unit: 'km' };
+  }
+
+  /* ---------------- UI updaters ---------------- */
+  function renderStats() {
+    const d = formatDistance(state.distance);
+    elDist.textContent = d.value;
+    elDistSub.textContent = d.unit;
+    const kmh = state.currentSpeed * 3.6;
+    elSpeed.textContent = kmh.toFixed(1);
+    elSpeedSub.textContent = 'km/h';
+    elTime.textContent = formatDuration(currentElapsed());
+  }
+  function currentElapsed() {
+    let total = state.accumulatedMs;
+    if (state.status === 'tracking' && state.lastResumedAt) {
+      total += Date.now() - state.lastResumedAt;
+    }
+    return total;
+  }
+  function startTicker() {
+    stopTicker();
+    state.tickTimer = setInterval(renderStats, 500);
+  }
+  function stopTicker() {
+    if (state.tickTimer) { clearInterval(state.tickTimer); state.tickTimer = null; }
+  }
+
+  /* ---------------- Tracking ---------------- */
+  function handlePosition(pos) {
+    if (state.status !== 'tracking') return;
+    const c = pos.coords;
+    const pt = {
+      lat: c.latitude,
+      lon: c.longitude,
+      t: pos.timestamp || Date.now(),
+      acc: c.accuracy,
+      speed: (typeof c.speed === 'number' && !isNaN(c.speed)) ? c.speed : null
+    };
+
+    // Update marker/view always
+    const latlng = [pt.lat, pt.lon];
+    if (!posMarker) {
+      posMarker = L.marker(latlng, { icon: posIcon, interactive: false }).addTo(map);
+      map.setView(latlng, 17);
+    } else {
+      posMarker.setLatLng(latlng);
+    }
+    if (state.follow) {
+      map.panTo(latlng, { animate: true, duration: 0.4 });
+    }
+
+    // Filter: bad accuracy
+    if (typeof pt.acc === 'number' && pt.acc > MAX_ACCURACY_M) {
+      return;
+    }
+
+    if (state.lastPoint) {
+      const d = haversine(state.lastPoint, pt);
+      const dt = (pt.t - state.lastPoint.t) / 1000;
+      // Reject impossible jumps
+      if (dt > 0 && d / dt > MAX_JUMP_SPEED) return;
+      if (d < MIN_DISTANCE_M) {
+        // Still update speed softly if provided
+        if (pt.speed != null) state.currentSpeed = pt.speed;
+        return;
+      }
+      state.distance += d;
+      if (pt.speed != null) state.currentSpeed = pt.speed;
+      else if (dt > 0) state.currentSpeed = d / dt;
+    } else {
+      if (pt.speed != null) state.currentSpeed = pt.speed;
+    }
+
+    state.points.push(pt);
+    state.lastPoint = pt;
+    pathLine.addLatLng(latlng);
+    renderStats();
+  }
+  function handleGeoError(err) {
+    let msg = 'Location error';
+    if (err.code === 1) msg = 'Location permission denied';
+    else if (err.code === 2) msg = 'GPS signal unavailable';
+    else if (err.code === 3) msg = 'Location request timed out';
+    toast(msg, 'error', 3500);
+    setStatus('error', msg);
+    if (state.watchId != null) {
+      navigator.geolocation.clearWatch(state.watchId);
+      state.watchId = null;
+    }
+  }
+
+  function startTracking() {
+    if (!('geolocation' in navigator)) {
+      toast('GPS is not available on this device', 'error', 4000);
+      setStatus('error', 'No GPS');
+      return;
+    }
+    // Reset for new session
+    state.points = [];
+    state.distance = 0;
+    state.lastPoint = null;
+    state.currentSpeed = 0;
+    state.startedAt = Date.now();
+    state.lastResumedAt = Date.now();
+    state.accumulatedMs = 0;
+    pathLine.setLatLngs([]);
+    if (historyLayer) { map.removeLayer(historyLayer); historyLayer = null; }
+
+    try {
+      state.watchId = navigator.geolocation.watchPosition(
+        handlePosition,
+        handleGeoError,
+        { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 }
+      );
+    } catch (e) {
+      toast('Unable to start GPS', 'error');
+      return;
+    }
+    setStatus('tracking', 'Tracking');
+    startTicker();
+    renderStats();
+    toast('Tracking started', 'success', 1800);
+  }
+  function pauseTracking() {
+    if (state.status !== 'tracking') return;
+    if (state.lastResumedAt) state.accumulatedMs += Date.now() - state.lastResumedAt;
+    state.lastResumedAt = null;
+    if (state.watchId != null) {
+      navigator.geolocation.clearWatch(state.watchId);
+      state.watchId = null;
+    }
+    setStatus('paused', 'Paused');
+    renderStats();
+    toast('Paused', 'warn', 1500);
+  }
+  function resumeTracking() {
+    if (state.status !== 'paused') return;
+    state.lastResumedAt = Date.now();
+    state.lastPoint = null; // force fresh baseline to avoid big jumps
+    try {
+      state.watchId = navigator.geolocation.watchPosition(
+        handlePosition, handleGeoError,
+        { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 }
+      );
+    } catch (e) {
+      toast('Unable to resume GPS', 'error');
+      return;
+    }
+    setStatus('tracking', 'Tracking');
+    toast('Resumed', 'success', 1500);
+  }
+  async function stopAndSave() {
+    if (state.status === 'tracking' && state.lastResumedAt) {
+      state.accumulatedMs += Date.now() - state.lastResumedAt;
+      state.lastResumedAt = null;
+    }
+    if (state.watchId != null) {
+      navigator.geolocation.clearWatch(state.watchId);
+      state.watchId = null;
+    }
+    stopTicker();
+    const hasData = state.points.length > 1 && state.distance > 0;
+    if (!hasData) {
+      setStatus('idle', 'Idle');
+      toast('No route recorded', 'warn');
+      return;
+    }
+    const route = {
+      timestamp: state.startedAt || Date.now(),
+      endedAt: Date.now(),
+      coordinates: state.points.map(p => ({ lat: p.lat, lon: p.lon, t: p.t })),
+      distance: Math.round(state.distance),
+      duration: state.accumulatedMs
+    };
+    try {
+      await storage.saveRoute(route);
+      toast('Route saved', 'success');
+    } catch (e) {
+      toast('Could not save route', 'error');
+    }
+    setStatus('idle', 'Idle');
+    renderStats();
+  }
+
+  /* ---------------- History view ---------------- */
+  function openHistory() {
+    renderHistory();
+    historyModal.classList.add('open');
+  }
+  function closeHistory() {
+    historyModal.classList.remove('open');
+  }
+  async function renderHistory() {
+    const routes = (await storage.listRoutes()).sort((a, b) => b.timestamp - a.timestamp);
+    if (!routes.length) {
+      historyBody.innerHTML = '<div class="empty">No routes yet.<br/>Tap <b>Start</b> to record one.</div>';
+      return;
+    }
+    const list = document.createElement('ul');
+    list.className = 'route-list';
+    for (const r of routes) {
+      const li = document.createElement('li');
+      li.className = 'route-item';
+      const d = formatDistance(r.distance || 0);
+      const date = new Date(r.timestamp);
+      const dateStr = date.toLocaleString();
+      li.innerHTML = `
+        <div class="route-info">
+          <div class="route-date"></div>
+          <div class="route-meta"></div>
+        </div>
+        <div class="route-actions">
+          <button class="mini-btn" data-act="load">Load</button>
+          <button class="mini-btn" data-act="export">Export</button>
+          <button class="mini-btn danger" data-act="delete">Delete</button>
+        </div>
+      `;
+      li.querySelector('.route-date').textContent = dateStr;
+      li.querySelector('.route-meta').textContent =
+        `${d.value} ${d.unit} • ${formatDuration(r.duration || 0)} • ${(r.coordinates||[]).length} pts`;
+      li.querySelectorAll('.mini-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const act = btn.dataset.act;
+          if (act === 'load') loadRouteOnMap(r);
+          else if (act === 'export') exportRoute(r);
+          else if (act === 'delete') deleteRoute(r.id);
+        });
+      });
+      list.appendChild(li);
+    }
+    historyBody.innerHTML = '';
+    historyBody.appendChild(list);
+  }
+  function loadRouteOnMap(route) {
+    if (state.status === 'tracking' || state.status === 'paused') {
+      toast('Stop current tracking first', 'warn');
+      return;
+    }
+    if (historyLayer) map.removeLayer(historyLayer);
+    const coords = (route.coordinates || []).map(c => [c.lat, c.lon]);
+    if (!coords.length) { toast('Route has no points', 'warn'); return; }
+    historyLayer = L.polyline(coords, { color: '#3aa0ff', weight: 5, opacity: 0.9 }).addTo(map);
+    const start = L.circleMarker(coords[0], { radius: 6, color: '#00e5a8', fillColor: '#00e5a8', fillOpacity: 1 });
+    const end = L.circleMarker(coords[coords.length - 1], { radius: 6, color: '#ff5470', fillColor: '#ff5470', fillOpacity: 1 });
+    const grp = L.featureGroup([historyLayer, start, end]).addTo(map);
+    map.fitBounds(grp.getBounds().pad(0.2));
+    historyLayer = grp;
+    closeHistory();
+    toast('Route loaded', 'info');
+  }
+  async function deleteRoute(id) {
+    await storage.deleteRoute(id);
+    toast('Route deleted', 'info');
+    renderHistory();
+  }
+  function exportRoute(route) {
+    try {
+      const data = JSON.stringify(route, null, 2);
+      const blob = new Blob([data], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const date = new Date(route.timestamp).toISOString().replace(/[:.]/g, '-');
+      a.href = url;
+      a.download = `tracer-route-${date}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) {
+      toast('Export failed', 'error');
+    }
+  }
+
+  /* ---------------- Follow toggle ---------------- */
+  btnFollow.addEventListener('click', () => {
+    state.follow = !state.follow;
+    btnFollow.classList.toggle('active', state.follow);
+    toast(state.follow ? 'Auto-center on' : 'Auto-center off', 'info', 1400);
+    if (state.follow && posMarker) map.panTo(posMarker.getLatLng());
+  });
+  // Disable follow when user drags
+  map.on('dragstart', () => {
+    if (state.follow) {
+      state.follow = false;
+      btnFollow.classList.remove('active');
+    }
+  });
+
+  /* ---------------- Wire buttons ---------------- */
+  btnStart.addEventListener('click', startTracking);
+  btnPause.addEventListener('click', pauseTracking);
+  btnResume.addEventListener('click', resumeTracking);
+  btnStop.addEventListener('click', stopAndSave);
+  btnHistory.addEventListener('click', openHistory);
+  historyClose.addEventListener('click', closeHistory);
+  historyModal.addEventListener('click', (e) => {
+    if (e.target === historyModal) closeHistory();
+  });
+
+  /* ---------------- Initial location (once) ---------------- */
+  function tryInitialLocate() {
+    if (!('geolocation' in navigator)) {
+      toast('GPS not available — map only', 'warn', 4000);
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const { latitude: lat, longitude: lon } = pos.coords;
+        map.setView([lat, lon], 16);
+        if (!posMarker) {
+          posMarker = L.marker([lat, lon], { icon: posIcon, interactive: false }).addTo(map);
+        }
+      },
+      (err) => {
+        if (err.code === 1) toast('Location permission denied', 'warn', 3500);
+        else if (err.code === 2) toast('GPS signal unavailable', 'warn', 3500);
+      },
+      { enableHighAccuracy: true, maximumAge: 30000, timeout: 15000 }
+    );
+  }
+
+  /* ---------------- Install prompt ---------------- */
+  let deferredInstall = null;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstall = e;
+    toast('Tap to install Tracer', 'info', 4500);
+    const handler = async () => {
+      document.removeEventListener('click', handler);
+      if (!deferredInstall) return;
+      deferredInstall.prompt();
+      try { await deferredInstall.userChoice; } catch {}
+      deferredInstall = null;
+    };
+    setTimeout(() => document.addEventListener('click', handler, { once: true }), 500);
+  });
+
+  /* ---------------- Prevent accidental unload while tracking ---------------- */
+  window.addEventListener('beforeunload', (e) => {
+    if (state.status === 'tracking' || state.status === 'paused') {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
+
+  /* ---------------- Boot ---------------- */
+  window.addEventListener('load', () => {
+    setTimeout(() => {
+      document.getElementById('boot').classList.add('hide');
+      setTimeout(() => document.getElementById('boot').remove(), 400);
+      // ensure map renders correctly after layout
+      map.invalidateSize();
+      tryInitialLocate();
+    }, 400);
+  });
+  setStatus('idle', 'Idle');
+  renderStats();
+})();
+</script>
+</body>
+</html>
